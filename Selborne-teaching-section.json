@@ -1,0 +1,343 @@
+{
+  "schema": "groundsurf.slope.section.v1",
+  "frame": {
+    "length": "m",
+    "area": "m\u00b2",
+    "vertical": "local zero, positive up",
+    "line": "A to B",
+    "crs": null
+  },
+  "application": "GroundSurf Slope Stability S0.2",
+  "purpose": "illustrative geometry only",
+  "pressureModel": null,
+  "stabilityResult": null,
+  "evidence": [],
+  "strengthUnits": {
+    "c": "kPa",
+    "phi": "deg",
+    "gamma": "kN/m\u00b3"
+  },
+  "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "baseline": {
+    "x": [
+      0,
+      5,
+      10,
+      12,
+      16,
+      20,
+      24,
+      28,
+      30,
+      35,
+      40
+    ],
+    "ground": [
+      16,
+      16,
+      16,
+      16,
+      14,
+      12,
+      10,
+      8,
+      7,
+      7,
+      7
+    ],
+    "water": [
+      14.5,
+      14.5,
+      14.5,
+      14.5,
+      12.5,
+      10.5,
+      8.5,
+      6.5,
+      5.5,
+      5.5,
+      5.5
+    ],
+    "cut": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "beds": [
+      {
+        "name": "Soliflucted clay",
+        "color": 0,
+        "top": null,
+        "weak": false,
+        "parameters": {
+          "c": 5,
+          "phi": 20,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      },
+      {
+        "name": "Upper weathered Gault",
+        "color": 1,
+        "top": [
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14,
+          12,
+          10,
+          8,
+          7,
+          7,
+          7
+        ],
+        "weak": false,
+        "parameters": {
+          "c": 10,
+          "phi": 23,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      },
+      {
+        "name": "Lower weathered Gault",
+        "color": 2,
+        "top": [
+          11.5,
+          11.5,
+          11.5,
+          11.5,
+          11.5,
+          11.5,
+          10,
+          8,
+          7,
+          7,
+          7
+        ],
+        "weak": false,
+        "parameters": {
+          "c": 15,
+          "phi": 23.5,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      },
+      {
+        "name": "Unweathered Gault",
+        "color": 3,
+        "top": [
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8,
+          7,
+          7,
+          7
+        ],
+        "weak": false,
+        "parameters": {
+          "c": 22.5,
+          "phi": 24.5,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      }
+    ]
+  },
+  "current": {
+    "x": [
+      0,
+      5,
+      10,
+      12,
+      16,
+      20,
+      24,
+      28,
+      30,
+      35,
+      40
+    ],
+    "ground": [
+      16,
+      16,
+      16,
+      16,
+      14,
+      12,
+      10,
+      8,
+      7,
+      7,
+      7
+    ],
+    "water": [
+      14.5,
+      14.5,
+      14.5,
+      14.5,
+      12.5,
+      10.5,
+      8.5,
+      6.5,
+      5.5,
+      5.5,
+      5.5
+    ],
+    "cut": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "beds": [
+      {
+        "name": "Soliflucted clay",
+        "color": 0,
+        "top": null,
+        "weak": false,
+        "parameters": {
+          "c": 5,
+          "phi": 20,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      },
+      {
+        "name": "Upper weathered Gault",
+        "color": 1,
+        "top": [
+          14.5,
+          14.5,
+          14.5,
+          14.5,
+          14,
+          12,
+          10,
+          8,
+          7,
+          7,
+          7
+        ],
+        "weak": false,
+        "parameters": {
+          "c": 10,
+          "phi": 23,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      },
+      {
+        "name": "Lower weathered Gault",
+        "color": 2,
+        "top": [
+          11.5,
+          11.5,
+          11.5,
+          11.5,
+          11.5,
+          11.5,
+          10,
+          8,
+          7,
+          7,
+          7
+        ],
+        "weak": false,
+        "parameters": {
+          "c": 15,
+          "phi": 23.5,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      },
+      {
+        "name": "Unweathered Gault",
+        "color": 3,
+        "top": [
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8.5,
+          8,
+          7,
+          7,
+          7
+        ],
+        "weak": false,
+        "parameters": {
+          "c": 22.5,
+          "phi": 24.5,
+          "gamma": 19,
+          "source": "TRR1343 + assumed weight",
+          "origin": "user-assumed"
+        }
+      }
+    ]
+  },
+  "saved": [],
+  "geometry": {
+    "area": 469,
+    "excavated": 0,
+    "relief": 9,
+    "waterAbove": false,
+    "above": [],
+    "layers": [
+      {
+        "name": "Soliflucted clay",
+        "area": 21,
+        "removed": 0
+      },
+      {
+        "name": "Upper weathered Gault",
+        "area": 54,
+        "removed": 0
+      },
+      {
+        "name": "Lower weathered Gault",
+        "area": 72,
+        "removed": 0
+      },
+      {
+        "name": "Unweathered Gault",
+        "area": 322,
+        "removed": 0
+      }
+    ]
+  },
+  "vsBaseline": {
+    "above": 0,
+    "below": 0
+  }
+}
