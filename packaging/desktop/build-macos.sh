@@ -25,6 +25,12 @@ plist="$app/Contents/Info.plist"
 # Sign nested Mach-O code, helper bundles and framework before the outer bundle.
 # Retain any existing entitlements; no Gatekeeper override or security bypass.
 while IFS= read -r -d '' component; do
+  # Bundle main binaries must be signed with their containing bundle, after
+  # loose helper code has been signed. Signing the framework binary first
+  # makes codesign validate an unsigned app_shim_loader on Intel.
+  case "$component" in
+    */Electron\ Framework.framework/Versions/*/Electron\ Framework|*/Contents/MacOS/*) continue ;;
+  esac
   if file -b "$component" | grep -q 'Mach-O'; then
     codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$component"
   fi
