@@ -1,0 +1,88 @@
+name: GroundSurf GPR Microsoft Store MSIX pilot
+on:
+  push:
+    branches: [feat/family-msix-store-pilot]
+    paths: ['packaging/msix/**', '.github/workflows/family-msix-store-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire exact previously qualified GPR installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory qualification | Out-Null
+          $installer = Join-Path $PWD 'qualification/GPR.exe'
+          Invoke-WebRequest 'https://github.com/wtzet-eng/groundsurf-gpr-web/releases/download/v1.0.0-beta.2-windows-setup-evaluation/GroundSurf-GPR-1.0-beta.2-Windows-x64-SETUP-UNSIGNED-TEST.exe' -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne '70d2e3a812e8cf69463be47af829f3670dd7df9522ca8b33821fb7d68394e8b3') { throw 'Incorrect release checksum' }
+          $p = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Original installer failed' }
+      - name: Build unsigned internal MSIX and verify original payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:LOCALAPPDATA 'GroundSurf\GPR Processing Desktop'
+          $dist = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory $dist | Out-Null
+          & ./packaging/msix/build-gpr.ps1 -Source $src -Output (Join-Path $dist 'GroundSurf-GPR-x64-MSIX-QA.msix') -IdentityName 'GroundSurf.GPR.QA' -Publisher 'CN=GroundSurf-MSIX-QA' -PublisherDisplayName 'GroundSurf QA'
+          $hash = (Get-FileHash (Join-Path $dist 'GroundSurf-GPR-x64-MSIX-QA.msix')).Hash.ToLowerInvariant()
+          "$hash  GroundSurf-GPR-x64-MSIX-QA.msix" | Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
+      - name: Sign disposable test copy and qualify Windows package registration
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Where-Object { $_.Name -match '^10\.0\.\d+\.0$' -and (Test-Path (Join-Path $_.FullName 'x64\signtool.exe')) } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'Windows SDK SignTool missing' }
+          $copy = Join-Path $PWD 'qualification/GPR-SIGNED-TEST.msix'
+          Copy-Item 'dist/GroundSurf-GPR-x64-MSIX-QA.msix' $copy
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=GroundSurf-MSIX-QA' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1)
+          $thumb = $cert.Thumbprint
+          try {
+            $cer = Join-Path $env:RUNNER_TEMP 'groundsurf-msix-test.cer'
+            Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+            # Only this disposable hosted test machine trusts the temporary certificate.
+            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+            & (Join-Path $sdk.FullName 'x64\signtool.exe') sign /fd SHA256 /sha1 $thumb $copy
+            if ($LASTEXITCODE -ne 0) { throw 'Test signature failed' }
+            Add-AppxPackage -Path $copy -ErrorAction Stop
+            $pkg = Get-AppxPackage -Name 'GroundSurf.GPR.QA'
+            if (!$pkg -or $pkg.Status -ne 'Ok') { throw 'Package registration failed' }
+            if (!(Test-Path (Join-Path $pkg.InstallLocation 'GroundSurf-GPR.exe'))) { throw 'Packaged executable absent' }
+            Write-Host "PASS MSIX package registration: $($pkg.PackageFullName)"
+            # Normal AppsFolder activation, not direct execution from the original installer.
+            Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$($pkg.PackageFamilyName)!GroundSurfGPR"
+            $deadline = (Get-Date).AddSeconds(60)
+            $proc = $null
+            do {
+              Start-Sleep -Seconds 2
+              $proc = Get-Process -Name 'GroundSurf-GPR' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($pkg.InstallLocation,[StringComparison]::OrdinalIgnoreCase) -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            } while (!$proc -and (Get-Date) -lt $deadline)
+            if (!$proc) { throw 'Packaged desktop window did not appear' }
+            Write-Host "PASS packaged GPR GUI activation: $($proc.MainWindowTitle)"
+            Get-Process -Name 'GroundSurf-GPR' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($pkg.InstallLocation,[StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force
+            Remove-AppxPackage -Package $pkg.PackageFullName
+            if (Get-AppxPackage -Name 'GroundSurf.GPR.QA') { throw 'Package removal failed' }
+            Write-Host 'PASS MSIX removal'
+          } finally {
+            $remaining = Get-AppxPackage -Name 'GroundSurf.GPR.QA'
+            if ($remaining) { Remove-AppxPackage -Package $remaining.PackageFullName -ErrorAction SilentlyContinue }
+            Remove-Item "Cert:\LocalMachine\TrustedPeople\$thumb" -ErrorAction SilentlyContinue
+            Remove-Item "Cert:\CurrentUser\My\$thumb" -ErrorAction SilentlyContinue
+            Remove-Item $cer,$copy -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: gpr-msix-internal-pilot
+          path: |
+            dist/GroundSurf-GPR-x64-MSIX-QA.msix
+            dist/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 7
