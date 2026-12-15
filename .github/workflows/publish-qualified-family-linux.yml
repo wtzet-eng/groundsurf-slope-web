@@ -1,0 +1,64 @@
+name: Publish qualified GroundSurf family native Linux artifacts
+on:
+  push:
+    branches: [release/family-native-linux-artifacts-20261215]
+    paths: ['.github/workflows/publish-qualified-family-linux.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: family-native-linux-20261215
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: wtzet-eng/groundsurf-slope-web
+    steps:
+      - name: Fetch and verify exact qualified artifacts
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/49555718479 --jq '.conclusion' | grep -x success
+          mkdir dist
+          while read -r kind id hash label; do
+            gh api "repos/$GH_REPO/actions/artifacts/$id" --jq '.digest' | grep -x "sha256:$hash"
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$kind.zip"
+            echo "$hash  $kind.zip" | sha256sum -c -
+            mkdir "$kind"
+            python3 - "$kind" "$label" <<'PY'
+          import zipfile,pathlib,sys,shutil
+          kind,label=sys.argv[1:]
+          prefix='GroundSurf-'+label+'-Linux-x64'
+          expected={prefix+'-SETUP.run',prefix+'-PORTABLE.tar.gz','SHA256SUMS.txt'}
+          with zipfile.ZipFile(kind+'.zip') as z:
+              assert set(z.namelist())==expected,z.namelist()
+              for n in expected:
+                  with z.open(n) as a,(pathlib.Path(kind)/n).open('wb') as b:shutil.copyfileobj(a,b)
+          PY
+            (cd "$kind"; sha256sum -c SHA256SUMS.txt)
+            cp "$kind"/*.run "$kind"/*.tar.gz dist/
+            cat "$kind/SHA256SUMS.txt" >> dist/SHA256SUMS.txt
+          done <<'ROWS'
+          studio 16886226949 15e4bea2a998a981c0b9fb8ec8e31132f8e9d66dea5355b98a3fe86935afada9 Studio-Preview341
+          gpr 16887166146 a9ac7ce5bd8a4e83028b2076927e7527a6f048dc48887d2706b41598fcf2fb5c GPR-Beta2
+          thermal 16887526714 e2724f47de5da3591c73abba90ef2915a2b0920ad1264ed6f68bf6558fe3eabe Thermal-J1
+          slope 16887990262 8f27cac6c09da91ff0869b04b9087a4e251d0ddb8bad9a92734b92dd8c35f279 Slope-S056
+          ROWS
+          (cd dist; sha256sum -c SHA256SUMS.txt)
+      - name: Publish common family release of exact tested packages
+        run: |
+          set -euo pipefail
+          tag=family-native-linux-evaluation-20261215
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; no overwrite."
+          else
+            gh release create "$tag" dist/*.run dist/*.tar.gz dist/SHA256SUMS.txt --target 15bcbe42a8597106774623376765d9c54ba01bb8 --prerelease --title 'GroundSurf family — native general Linux evaluation' --notes 'Qualified native Linux x86-64 packages for Studio Preview 3.4.1, GPR Beta 2, Thermal J1 and Slope S0.5.6. Shared release location preserves the exact original QA artifacts without workstation transfers. Each scientific payload is derived from its checksum-pinned published Debian package. Actual user-local installation, extracted portable startup, separate renderer user namespace, seccomp, no-new-privileges and user-data-preserving removal passed on hosted Ubuntu 22.04. Compatible system libraries and permitted Chromium user namespaces are required. Installer uses system Python 3.10+ and shell tools. No installed browser needed. If host restricts namespaces use the supported .deb; do not weaken security policy. Thermal includes J1 screening only, not the separate advanced Python service. Research evaluations; complete scientific workflows and broader distributions are separate qualification gates. Evidence: https://github.com/wtzet-eng/groundsurf-slope-web/actions/runs/49555718479'
+          fi
+          base="https://github.com/$GH_REPO/releases/download/$tag"
+          curl -fsSL --retry 3 "$base/SHA256SUMS.txt" | cmp - dist/SHA256SUMS.txt
+          for f in dist/*.run dist/*.tar.gz; do
+            test "$(curl -fsSL --retry 3 --range 0-0 -o /dev/null -w '%{http_code}' "$base/$(basename "$f")")" = 206
+          done
+          echo 'PASS public family release and exact checksums'
