@@ -22,6 +22,16 @@ plist="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleName GroundSurf Slope Stability' "$plist"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName GroundSurf Slope Stability' "$plist" || /usr/libexec/PlistBuddy -c 'Add :CFBundleDisplayName string GroundSurf Slope Stability' "$plist"
 # Local CI signature only, not a trusted distribution signature.
+# Sign nested Mach-O code, helper bundles and framework before the outer bundle.
+# Retain any existing entitlements; no Gatekeeper override or security bypass.
+while IFS= read -r -d '' component; do
+  if file -b "$component" | grep -q 'Mach-O'; then
+    codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$component"
+  fi
+done < <(find "$app/Contents/Frameworks" -type f -print0)
+while IFS= read -r -d '' helper; do
+  codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$helper"
+done < <(find "$app/Contents/Frameworks" -depth -type d \( -name '*.app' -o -name '*.framework' \) -print0)
 codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 file "$app/Contents/MacOS/Electron"
