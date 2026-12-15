@@ -1,0 +1,75 @@
+name: Family Ubuntu installation QA
+on:
+  push:
+    branches: [feat/family-windows-installation-qa]
+    paths: ['.github/workflows/family-linux-installation-qa.yml','packaging/qa/linux-smoke.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: gpr
+            repository: groundsurf-gpr-web
+            tag: v1.0.0-beta.2
+            file: groundsurf-gpr_1.0.0-beta.2_amd64.deb
+            sha: 482980df6135e5f9754dc7660a32c8674ab059f50ec9198a9da2a98a71669036
+          - app: thermal
+            repository: groundsurf-thermal-web
+            tag: v0.7.2-j1-linux-desktop-evaluation
+            file: groundsurf-thermal-desktop_0.7.2-j1_amd64.deb
+            sha: c9d00c7967f193170062b40646e2402bc5a4167b70e2beadd3f36b92b8a0dd16
+          - app: slope
+            repository: groundsurf-slope-web
+            tag: v0.5.6-linux-desktop-preview
+            file: groundsurf-slope-desktop_0.5.6-1_amd64.deb
+            sha: cc0956c9364148e1e916a7a6c12d4fc14eb9004d3df61b3f770e7281522221e0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Fetch and verify exact public package
+        run: |
+          mkdir qualification
+          curl --fail --location --retry 2 -o 'qualification/${{ matrix.file }}' 'https://github.com/wtzet-eng/${{ matrix.repository }}/releases/download/${{ matrix.tag }}/${{ matrix.file }}'
+          printf '%s  %s\n' '${{ matrix.sha }}' 'qualification/${{ matrix.file }}' | sha256sum -c -
+      - name: Actual installation on disposable Ubuntu runner
+        run: |
+          pkg=$(dpkg-deb -f 'qualification/${{ matrix.file }}' Package)
+          sudo apt-get install -y --no-install-recommends "$PWD/qualification/${{ matrix.file }}"
+          dpkg-query -W "$pkg"
+          exe=$(dpkg -L "$pkg" | grep -E '/electron$' | head -1)
+          test -x "$exe"
+          test "$(stat -c '%u:%a' "$(dirname "$exe")/chrome-sandbox")" = '0:4755'
+          test -f "$(dirname "$exe")/app/package.json"
+          echo "GS_EXE=$exe" >> "$GITHUB_ENV"
+          echo "GS_PKG=$pkg" >> "$GITHUB_ENV"
+          echo 'PASS installed package and root-owned Chromium sandbox helper'
+      - name: Native GUI startup and kernel sandbox
+        env:
+          GS_APP: ${{ matrix.app }}
+        run: |
+          npm install --prefix qualification --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.65.1
+          cp packaging/qa/linux-smoke.cjs qualification/
+          xvfb-run -a node qualification/linux-smoke.cjs
+      - name: Uninstall and verify preservation
+        run: |
+          mkdir -p "$HOME/GroundSurf-QA"
+          printf 'preserve user work\n' > "$HOME/GroundSurf-QA/project.txt"
+          sudo apt-get purge -y "$GS_PKG"
+          test ! -e "$GS_EXE"
+          test "$(cat "$HOME/GroundSurf-QA/project.txt")" = 'preserve user work'
+          echo 'PASS package removal and user project preservation'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ubuntu-${{ matrix.app }}-qualification
+          path: qualification/installed.png
+          if-no-files-found: warn
+          retention-days: 7
