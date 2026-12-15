@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GroundSurf Slope Stability
+Comment=Explore slope mechanics and geological uncertainty offline
+Exec=groundsurf-slope-stability
+Icon=groundsurf-slope-stability
+Terminal=false
+Categories=Science;Geoscience;
+Keywords=Geology;Geotechnics;Slope;Groundwater;
+StartupNotify=false

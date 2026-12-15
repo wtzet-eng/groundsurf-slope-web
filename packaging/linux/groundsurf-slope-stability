@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if ! command -v xdg-open >/dev/null 2>&1; then
+    printf '%s\n' 'GroundSurf requires xdg-open (xdg-utils) and an installed graphical browser.' >&2
+    exit 1
+fi
+exec xdg-open 'file:///usr/share/groundsurf-slope-stability/GroundSurf-Slope-S056.html'
