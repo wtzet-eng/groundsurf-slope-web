@@ -1,0 +1,73 @@
+name: Family Debian 13 package compatibility
+on:
+  push:
+    branches: [feat/family-debian-package-qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: studio
+            repository: groundsurf-studio-web
+            tag: v0.12.0-preview3.4.1-ubuntu-desktop-evaluation
+            file: GroundSurf-Studio-0.12.0-preview3.4.1-Ubuntu-amd64.deb
+            sha: 29ef58295da4fd17d3dd9983aab7a17c20d02fd356cb8d6b81c27dbcc80ea9b3
+          - app: gpr
+            repository: groundsurf-gpr-web
+            tag: v1.0.0-beta.2
+            file: groundsurf-gpr_1.0.0-beta.2_amd64.deb
+            sha: 482980df6135e5f9754dc7660a32c8674ab059f50ec9198a9da2a98a71669036
+          - app: thermal
+            repository: groundsurf-thermal-web
+            tag: v0.7.2-j1-linux-desktop-evaluation
+            file: groundsurf-thermal-desktop_0.7.2-j1_amd64.deb
+            sha: c9d00c7967f193170062b40646e2402bc5a4167b70e2beadd3f36b92b8a0dd16
+          - app: slope
+            repository: groundsurf-slope-web
+            tag: v0.5.6-linux-desktop-preview
+            file: groundsurf-slope-desktop_0.5.6-1_amd64.deb
+            sha: cc0956c9364148e1e916a7a6c12d4fc14eb9004d3df61b3f770e7281522221e0
+    steps:
+      - name: Prepare disposable Debian container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates desktop-file-utils
+          cat /etc/os-release
+      - name: Verify and install exact published package
+        run: |
+          mkdir qualification
+          curl --fail --location --retry 2 -o 'qualification/${{ matrix.file }}' 'https://github.com/wtzet-eng/${{ matrix.repository }}/releases/download/${{ matrix.tag }}/${{ matrix.file }}'
+          printf '%s  %s\n' '${{ matrix.sha }}' 'qualification/${{ matrix.file }}' | sha256sum -c -
+          apt-get install -y --no-install-recommends "$PWD/qualification/${{ matrix.file }}"
+          pkg=$(dpkg-deb -f 'qualification/${{ matrix.file }}' Package)
+          dpkg-query -W "$pkg"
+          exe=$(dpkg -L "$pkg" | grep -E '/electron$' | head -1)
+          test -x "$exe"
+          test "$(stat -c '%u:%a' "$(dirname "$exe")/chrome-sandbox")" = '0:4755'
+          test -f "$(dirname "$exe")/app/package.json"
+          ldd "$exe" > qualification/linkage.txt
+          cat qualification/linkage.txt
+          if grep -F 'not found' qualification/linkage.txt; then exit 1; fi
+          for desktop in $(dpkg -L "$pkg" | grep '/applications/.*\.desktop$'); do desktop-file-validate "$desktop"; done
+          printf 'Debian 13 install and dynamic linkage passed. No desktop startup or kernel sandbox claim.\n' > qualification/status.txt
+          printf 'preserve user project\n' > qualification/user-project.txt
+          apt-get purge -y "$pkg"
+          test ! -e "$exe"
+          test "$(cat qualification/user-project.txt)" = 'preserve user project'
+          echo 'PASS Debian package install, linked libraries, desktop entry and removal' | tee -a qualification/status.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: debian-${{ matrix.app }}-compatibility
+          path: |
+            qualification/linkage.txt
+            qualification/status.txt
+          if-no-files-found: warn
+          retention-days: 7
