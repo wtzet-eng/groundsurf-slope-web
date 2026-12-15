@@ -1,0 +1,91 @@
+name: Family native Windows installation QA
+on:
+  push:
+    branches: [feat/family-windows-installation-qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: gpr
+            repository: groundsurf-gpr-web
+            tag: v1.0.0-beta.2-windows-setup-evaluation
+            file: GroundSurf-GPR-1.0-beta.2-Windows-x64-SETUP-UNSIGNED-TEST.exe
+            sha: 70d2e3a812e8cf69463be47af829f3670dd7df9522ca8b33821fb7d68394e8b3
+            folder: GPR Processing Desktop
+            exe: GroundSurf-GPR.exe
+          - app: thermal
+            repository: groundsurf-thermal-web
+            tag: v0.7.2-j1-windows-desktop-evaluation
+            file: GroundSurf-Thermal-J1-Windows-x64-SETUP-UNSIGNED-TEST.exe
+            sha: a6d6edca80d948e37c71844cecf94debfe58a0e8caa449607a35574a98970d36
+            folder: Thermal Desktop
+            exe: GroundSurf-Thermal.exe
+          - app: slope
+            repository: groundsurf-slope-web
+            tag: v0.5.6-windows-desktop-preview
+            file: GroundSurf-Slope-S056-Windows-Desktop-Setup.exe
+            sha: a2e3234c194a404c6eb87d28f9971176d3b741035f73b78ec4b7d76db581c592
+            folder: Slope Stability Desktop
+            exe: GroundSurf-Slope.exe
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Fetch and verify exact published installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force qualification | Out-Null
+          $installer = Join-Path $PWD 'qualification/${{ matrix.file }}'
+          Invoke-WebRequest 'https://github.com/wtzet-eng/${{ matrix.repository }}/releases/download/${{ matrix.tag }}/${{ matrix.file }}' -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne '${{ matrix.sha }}') { throw 'Incorrect release checksum' }
+          Write-Host 'PASS exact released installer checksum'
+      - name: Install using standard per-user installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $PWD 'qualification/${{ matrix.file }}'
+          $p = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+          $dir = Join-Path $env:LOCALAPPDATA 'GroundSurf\${{ matrix.folder }}'
+          if (!(Test-Path (Join-Path $dir '${{ matrix.exe }}'))) { throw 'Missing installed executable' }
+          if (!(Test-Path (Join-Path $dir 'Uninstall.exe'))) { throw 'Missing uninstaller' }
+          Set-Content (Join-Path $dir 'qa-user-added-file.txt') 'preserve this user file'
+          Write-Host 'PASS per-user installation'
+      - name: Native GUI startup and sandbox settings
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --prefix qualification --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.65.1
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          Copy-Item packaging/qa/windows-smoke.cjs qualification/
+          $env:GS_EXE = Join-Path $env:LOCALAPPDATA 'GroundSurf\${{ matrix.folder }}\${{ matrix.exe }}'
+          $env:GS_APP = '${{ matrix.app }}'
+          $env:GS_SCREENSHOT = Join-Path $PWD 'qualification/installed.png'
+          node qualification/windows-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native GUI test failed' }
+      - name: Uninstall and verify user-added file preservation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:LOCALAPPDATA 'GroundSurf\${{ matrix.folder }}'
+          $p = Start-Process -FilePath (Join-Path $dir 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller exit $($p.ExitCode)" }
+          if (Test-Path (Join-Path $dir '${{ matrix.exe }}')) { throw 'Executable not removed' }
+          if ((Get-Content (Join-Path $dir 'qa-user-added-file.txt') -Raw).Trim() -ne 'preserve this user file') { throw 'User-added file not preserved' }
+          Write-Host 'PASS uninstall and user file preservation'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-${{ matrix.app }}-qualification
+          path: qualification/installed.png
+          if-no-files-found: warn
+          retention-days: 7
