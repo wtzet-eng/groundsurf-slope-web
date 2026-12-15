@@ -1,0 +1,43 @@
+name: GPR and Thermal macOS internal evaluation
+on:
+  push:
+    branches: [feat/family-macos-evaluation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  payloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: python3 packaging/family/prepare-payload.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: exact-scientific-payloads
+          path: |
+            macos-payloads/gpr/
+            macos-payloads/thermal/
+          retention-days: 7
+  build:
+    needs: payloads
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [gpr, thermal]
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: exact-scientific-payloads
+          path: macos-payloads
+      - run: packaging/family/build-macos.sh macos-dist '${{ matrix.app }}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: '${{ matrix.app }}-${{ matrix.runner }}-internal'
+          path: macos-dist/
+          if-no-files-found: error
+          retention-days: 7
