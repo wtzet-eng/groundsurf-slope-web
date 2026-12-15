@@ -1,0 +1,48 @@
+name: macOS trusted release gate negative controls
+on:
+  push:
+    branches: [feat/macos-trusted-release-gate]
+    paths: ['packaging/macos/verify-trusted-app.sh', '.github/workflows/macos-trusted-release-gate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  negative-controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Reject unsigned and ad-hoc signed application
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Release Gate Test.app"
+          mkdir -p "$app/Contents/MacOS"
+          printf '%s\n' 'int main(void) {return 0;}' > "$RUNNER_TEMP/test.c"
+          clang "$RUNNER_TEMP/test.c" -o "$app/Contents/MacOS/test"
+          cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>test</string>
+          <key>CFBundleIdentifier</key><string>net.groundsurf.releasegate.test</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          </dict></plist>
+          PLIST
+          if bash packaging/macos/verify-trusted-app.sh "$app" ABCDE12345 "$(uname -m)"; then
+            echo "ERROR: untrusted app accepted"; exit 1
+          fi
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          if bash packaging/macos/verify-trusted-app.sh "$app" ABCDE12345 "$(uname -m)" > "$RUNNER_TEMP/gate.log" 2>&1; then
+            echo "ERROR: ad-hoc signature accepted"; exit 1
+          fi
+          cat "$RUNNER_TEMP/gate.log"
+          grep -F 'REJECT: missing trusted Developer ID Application signature' "$RUNNER_TEMP/gate.log"
+          echo "PASS: internally signed builds cannot be mistaken for trusted public release."
