@@ -1,7 +1,7 @@
-name: GPR and Thermal macOS internal evaluation
+name: GPR macOS bounded internal evaluation
 on:
   push:
-    branches: [feat/family-macos-evaluation]
+    branches: [feat/gpr-macos-bounded-qa]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,14 +17,13 @@ jobs:
           name: exact-scientific-payloads
           path: |
             macos-payloads/gpr/
-            macos-payloads/thermal/
           retention-days: 7
   build:
     needs: payloads
     strategy:
       fail-fast: false
       matrix:
-        app: [gpr, thermal]
+        app: [gpr]
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -33,7 +32,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: exact-scientific-payloads
-          path: macos-payloads
+          path: macos-payloads/gpr
       - run: packaging/family/build-macos.sh macos-dist '${{ matrix.app }}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -14,9 +14,9 @@ source="$repo/macos-payloads/$kind"
 test -f "$source/main.cjs"
 out=${1:-"$repo/macos-dist"}; mkdir -p "$out"; out=$(cd "$out" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-runtime="electron-v45.7.0-darwin-$arch.zip"
-curl -fsSL --retry 3 --max-time 300 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "$work/$runtime"
-(cd "$work"; grep -F "*$runtime" "$repo/packaging/desktop/macos-runtime.sha256" | shasum -a 256 -c -)
+runtime="electron-v45.4.1-darwin-$arch.zip"
+curl -fsSL --retry 3 --max-time 300 "https://github.com/electron/electron/releases/download/v45.4.1/$runtime" -o "$work/$runtime"
+(cd "$work"; grep -F "*$runtime" "$repo/packaging/family/gpr-macos-runtime.sha256" | shasum -a 256 -c -)
 mkdir "$work/unpacked"; ditto -x -k "$work/$runtime" "$work/unpacked"
 app="$work/unpacked/$name.app"; mv "$work/unpacked/Electron.app" "$app"
 resources="$app/Contents/Resources"; payload="$resources/app"; mkdir -p "$payload"
@@ -54,8 +54,16 @@ mkdir "$work/check"; ditto -x -k "$archive" "$work/check"
 check="$work/check/$name.app"
 codesign --verify --deep --strict "$check"
 diff -qr "$source" "$check/Contents/Resources/app"
-"$check/Contents/MacOS/Electron" > "$out/startup.log" 2>&1 & pid=$!
+# Disposable test profile only; never terminate an existing user's application.
+"$check/Contents/MacOS/Electron" --user-data-dir="$work/test-profile" > "$out/startup.log" 2>&1 & pid=$!
 for i in {1..15}; do sleep 1; kill -0 "$pid" || { cat "$out/startup.log"; exit 1; }; done
-kill "$pid"; wait "$pid" || true
+# GPR's ordinary confirmation dialog may defer termination. Bound CI cleanup.
+kill "$pid" 2>/dev/null || true
+for i in {1..5}; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+if kill -0 "$pid" 2>/dev/null; then
+  printf '%s\n' 'QA-only process cleanup: normal termination deferred; forced cleanup of temporary-profile test process.' >> "$out/startup.log"
+  kill -KILL "$pid" 2>/dev/null || true
+fi
+wait "$pid" || true
 (cd "$out"; shasum -a 256 "$(basename "$archive")" > SHA256SUMS.txt)
-printf 'Native startup survival check passed; no UI, installation or scientific calculation qualification. Ad-hoc signature only; not notarized. Do not distribute as a public installer.\n' > "$out/TEST-STATUS.txt"
+printf 'Native startup survival check passed; no UI, normal shutdown, installation or scientific calculation qualification. Ad-hoc signature only; not notarized. Do not distribute as a public installer.\n' > "$out/TEST-STATUS.txt"
