@@ -4,19 +4,15 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 [[ $(uname -s) == Darwin ]]
 case $(uname -m) in arm64) arch=arm64;; x86_64) arch=x64;; *) exit 2;; esac
-kind=${2:?Specify gpr or thermal}
-case "$kind" in
- gpr) name='GroundSurf GPR Processing'; bundle=net.groundsurf.gpr; release=GroundSurf-GPR-beta2;;
- thermal) name='GroundSurf Thermal'; bundle=net.groundsurf.thermal; release=GroundSurf-Thermal-J1;;
- *) exit 2;;
-esac
+kind=studio
+name='GroundSurf Studio'; bundle=net.groundsurf.studio; release=GroundSurf-Studio-Preview341
 source="$repo/macos-payloads/$kind"
-test -f "$source/main.cjs"
+test -f "$source/desktop/main.cjs"
 out=${1:-"$repo/macos-dist"}; mkdir -p "$out"; out=$(cd "$out" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-runtime="electron-v45.7.0-darwin-$arch.zip"
-curl -fsSL --retry 3 --max-time 300 "https://github.com/electron/electron/releases/download/v45.7.0/$runtime" -o "$work/$runtime"
-(cd "$work"; grep -F "*$runtime" "$repo/packaging/desktop/macos-runtime.sha256" | shasum -a 256 -c -)
+runtime="electron-v45.4.1-darwin-$arch.zip"
+curl -fsSL --retry 3 --max-time 300 "https://github.com/electron/electron/releases/download/v45.4.1/$runtime" -o "$work/$runtime"
+(cd "$work"; grep -F "*$runtime" "$repo/packaging/family/studio-macos-runtime.sha256" | shasum -a 256 -c -)
 mkdir "$work/unpacked"; ditto -x -k "$work/$runtime" "$work/unpacked"
 app="$work/unpacked/$name.app"; mv "$work/unpacked/Electron.app" "$app"
 resources="$app/Contents/Resources"; payload="$resources/app"; mkdir -p "$payload"
